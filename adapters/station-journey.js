@@ -101,7 +101,7 @@ addEventListener('mousemove', event => {
 function paint(now) {
   frame = 0;
   const goal = destination;
-  const distance = Math.max(0,now-startTime)/(reduced.matches?560:5700);
+  const distance = Math.max(0,now-startTime)/(reduced.matches?350:goal===1?850:5700);
   progress = startProgress + Math.sign(goal-startProgress)*Math.min(Math.abs(goal-startProgress),distance);
   const dive = smooth(0,1,progress);
   window.cloudDive = dive;
@@ -285,6 +285,50 @@ ringStatus.hidden = true;
 ringHost.append(ringClose, ringStatus);
 document.body.append(ringHost);
 let ringModule, gallery, ringBusy = false, journeyToken = 0, ringTarget = null;
+let ringScript, scriptAttempt=0, publicPhotos;
+function loadRingScript() {
+  if (!ringScript) {
+    const retry = scriptAttempt++ ? '&retry='+Date.now() : '';
+    ringScript = import('./ring/bundle.js?v=larger-prints1'+retry)
+      .catch(error => { ringScript=undefined; throw error; });
+  }
+  return ringScript;
+}
+function warmAlbum(event) {
+  if (event.target.closest?.('.nav-prototype-link[data-section="album"]')) {
+    loadRingScript().catch(()=>{});
+  }
+}
+document.addEventListener('pointerover',warmAlbum);
+document.addEventListener('focusin',warmAlbum);
+
+async function albumContent() {
+  // Allow the homepage's shared read to finish, but don't queue two 8s waits.
+  const shared = window.cloudContent.then(data=>data || Promise.reject(new Error('Missing album')));
+  try {
+    return await Promise.race([shared,new Promise((_,reject)=>setTimeout(reject,1200))]);
+  } catch {
+    const retry = fetch('/api/site-content?view=cloud', {
+      cache:'no-store',priority:'high',signal:AbortSignal.timeout(5000)
+    }).then(response=>{
+      if (!response.ok) throw new Error('Album HTTP '+response.status);
+      return response.json();
+    });
+    return Promise.any([shared,retry]);
+  }
+}
+function simpleAlbum(photos) {
+  const list=document.createElement('div');
+  list.className='cloud-photo-list';
+  list.tabIndex=0;
+  for (const {image,title} of photos) {
+    const photo=new Image();
+    photo.alt=title || '相册照片';
+    photo.src=image;
+    list.append(photo);
+  }
+  ringHost.append(list);
+}
 async function goTo(to) {
   if (ringBusy || (to === destination && (to !== 1 || !ringHost.hidden && ringModule))) return;
   const entering = to === 1;
@@ -299,25 +343,23 @@ async function goTo(to) {
       ringStatus.hidden = false;
       ringStatus.textContent = '正在加载相册…';
       ringHost.hidden = false;
-      const content = window.cloudContent.then(data => data ?? fetch('/api/site-content?view=cloud', {
-        cache: 'no-store', signal: AbortSignal.timeout(8000)
-      }).then(response => {
-        if (!response.ok) throw new Error('Album content unavailable');
-        return response.json();
-      }));
-      ringModule = Promise.all([import('./ring/bundle.js?v=larger-prints1'), content])
-        .then(([{default: Gallery}, data]) => new Gallery(ringHost, ringClose,
-          data.albumMode === 'photos' ? data.photos : null))
-        .catch(error => { ringModule = undefined; throw error; });
+      ringHost.querySelector('.cloud-photo-list')?.remove();
+      ringHost.querySelector('canvas')?.remove();
+      publicPhotos=undefined;
+      const script=loadRingScript().catch(()=>loadRingScript());
+      const renderer=Promise.race([script,new Promise((_,reject)=>
+        setTimeout(()=>reject(new Error('Album module timeout')),4500))])
+        .catch(error=>({error}));
+      ringModule = albumContent().then(async data=>{
+        const result=await renderer;
+        publicPhotos=data.albumMode==='photos' ? data.photos : null;
+        if (result.error) { ringScript=undefined; throw result.error; }
+        return new result.default(ringHost, ringClose, publicPhotos);
+      }).catch(error => { ringModule = undefined; throw error; });
     }
     gallery = await ringModule;
     if(token !== journeyToken) return;
     if (entering) {
-      // Let the first photo lead the entrance. Other textures can arrive during the spin.
-      const firstPhoto = gallery.medias[0];
-      if (firstPhoto) {
-        await Promise.race([firstPhoto.imageReady, new Promise(resolve => setTimeout(resolve, 1800))]);
-      }
       await new Promise(resolve => {
         function waitForScene() {
           if (token !== journeyToken || progress === destination) resolve();
@@ -325,7 +367,6 @@ async function goTo(to) {
         }
         requestAnimationFrame(waitForScene);
       });
-      if (!reduced.matches) await new Promise(resolve => setTimeout(resolve, 550));
     }
     if(token !== journeyToken) return;
     if (gallery.selected) {
@@ -333,7 +374,7 @@ async function goTo(to) {
       await new Promise(resolve => setTimeout(resolve,700));
     }
     if(token !== journeyToken) return;
-    const duration = reduced.matches ? 0 : (entering ? 6200 : 2300);
+    const duration = reduced.matches ? 0 : (entering ? 1200 : 850);
     const start = performance.now();
     gallery.arrival = entering ? 0 : 1;
     gallery.setActive(true);
@@ -365,15 +406,23 @@ async function goTo(to) {
     });
     if(token !== journeyToken) return;
     if (leaving) gallery.setActive(false);
-    if (!reduced.matches) await new Promise(resolve => setTimeout(resolve,220));
+
   } catch (error) {
     console.error(error);
     if (token !== journeyToken) return;
     ringModule = undefined;
     if (entering) {
-      ringHost.hidden = false;
       ringStatus.hidden = false;
-      ringStatus.textContent = '相册暂时无法加载，点击「相册」重试。';
+      gallery?.setActive(false);
+      gallery=undefined;
+      ringHost.hidden=false;
+      ringHost.querySelector('canvas')?.remove();
+      if (publicPhotos?.length) {
+        simpleAlbum(publicPhotos);
+        ringStatus.textContent='已切换到照片列表，点击「相册」重试旋转展示。';
+      } else {
+        ringStatus.textContent='相册数据暂时无法加载，点击「相册」重试。';
+      }
     }
   } finally {
     if (token === journeyToken) {
@@ -385,7 +434,7 @@ async function goTo(to) {
   }
 }
 let ringTouch;
-ringHost.addEventListener('touchstart', e => {ringTouch=e.touches[0];},{passive:true});
+ringHost.addEventListener('touchstart', e => {ringTouch=e.target.closest('.cloud-photo-list') ? null : e.touches[0];},{passive:true});
 ringHost.addEventListener('touchend', e => {
   if (!ringTouch) return;
   const dx=e.changedTouches[0].clientX-ringTouch.clientX, dy=e.changedTouches[0].clientY-ringTouch.clientY;

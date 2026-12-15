@@ -38,6 +38,9 @@
 .cloud-ring {position:fixed;inset:0;z-index:6;touch-action:none;outline:none}
 .cloud-ring[hidden],.cloud-ring button[hidden] {display:none}
 .cloud-ring-status {position:absolute;bottom:8vh;left:50%;transform:translateX(-50%);width:max-content;max-width:85vw;margin:0;padding:.55em 1em;border-radius:1em;background:#17344be8;color:white;pointer-events:none}
+.cloud-photo-list {position:absolute;inset:16% 6% 17%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.cloud-ring:has(.cloud-photo-list){touch-action:pan-y}
+.cloud-photo-list img {width:100%;height:auto;align-self:center;border-radius:10px}
 .cloud-ring canvas {display:block;cursor:grab}
 .cloud-ring canvas:active {cursor:grabbing}
 .cloud-ring button {position:absolute;right:5vw;bottom:4vh;border:0;border-radius:2em;padding:.7em 1.4em;background:#17344bd9;color:white;cursor:pointer}
