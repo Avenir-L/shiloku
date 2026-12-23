@@ -9,14 +9,54 @@ const cards=[
  ['vrchat-archive-02','金色逆光'],
  ['vrchat-archive-04','照片与花']
 ]
-window.sitePhotos=Promise.allSettled(cards.map(async ([id,caption],added)=>{
- const response=await fetch('/gallery/images/'+id+'.webp',{priority:'low',signal:AbortSignal.timeout(10000)})
- if(!response.ok)throw Error('Photo unavailable')
- const blob=await response.blob()
- const check=await createImageBitmap(blob)
- check.close()
- return {id,caption,added,kind:'photo',blob}
-})).then(results=>results.filter(r=>r.status==='fulfilled').map(r=>r.value))
+const mounted=new Set()
+const photoStatus=document.createElement('button')
+photoStatus.type='button'
+photoStatus.className='tree-photo-status'
+photoStatus.disabled=true
+photoStatus.textContent='正在挂上照片 · 0/5'
+tree.append(photoStatus)
+tree.addEventListener('site-photo-mounted',event=>{
+ mounted.add(event.detail)
+ photoStatus.textContent='正在挂上照片 · '+mounted.size+'/5'
+ if(mounted.size===cards.length)photoStatus.hidden=true
+})
+photoStatus.addEventListener('click',()=>{
+ photoStatus.disabled=true
+ tree.dispatchEvent(new Event('site-photos-retry'))
+})
+async function photo([id,caption],added){
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const url=new URL('/gallery/images/'+id+'.webp',location.href)
+   if(attempt)url.searchParams.set('tree-retry',String(attempt))
+   const response=await fetch(url,{priority:'high',signal:AbortSignal.timeout(15000)})
+   if(!response.ok)throw Error('Photo unavailable')
+   const blob=await response.blob()
+   const check=await createImageBitmap(blob)
+   check.close()
+   return {id,caption,added,kind:'photo',blob}
+  }catch(error){if(attempt===2)return null}
+ }
+}
+// Restore uses this stream so a slow image never delays the other cards.
+window.sitePhotoStream=async function*(){
+ photoStatus.hidden=false
+ photoStatus.disabled=true
+ const pending=new Map()
+ cards.forEach((card,i)=>{
+  if(!mounted.has(card[0]))pending.set(i,photo(card,i).then(value=>({i,value})))
+ })
+ while(pending.size){
+  const {i,value}=await Promise.race(pending.values())
+  pending.delete(i)
+  if(value)yield value
+ }
+ if(mounted.size<cards.length){
+  photoStatus.textContent='照片 '+mounted.size+'/'+cards.length+' · 重试'
+  photoStatus.disabled=false
+ }else photoStatus.hidden=true
+}
 const greeting=tree.querySelector('[data-greeting]')
 greeting.textContent='愿你回家的路上，灯火正好，雪落得慢。'
 greeting.hidden=false

@@ -61,3 +61,8 @@ xmas-tree.stage .canvas{mix-blend-mode:screen}
 @media(max-width:700px){
  .stage .toolbar [data-action="mode"] .when-tree,.stage .toolbar [data-action="mode"] .when-galaxy{flex-flow:row nowrap;align-items:center;justify-content:center;gap:.4em}
 }
+
+.tree-photo-status{position:absolute;right:var(--edge);bottom:calc(var(--edge) + 65px);z-index:10;border:1px solid #efd6a544;border-radius:20px;background:#121322aa;color:#f7e7ca;font:12px system-ui;padding:8px 14px;cursor:pointer}
+.tree-photo-status:disabled{cursor:default;opacity:.75}
+.tree-photo-status[hidden]{display:none}
+@media(max-width:700px){.tree-photo-status{top:65px;bottom:auto;right:var(--edge);font-size:11px}}
