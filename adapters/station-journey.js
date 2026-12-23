@@ -289,7 +289,7 @@ let ringScript, scriptAttempt=0, publicPhotos;
 function loadRingScript() {
   if (!ringScript) {
     const retry = scriptAttempt++ ? '&retry='+Date.now() : '';
-    ringScript = import('./ring/bundle.js?v=album-online4'+retry)
+    ringScript = import('./ring/bundle.js?v=album-online5'+retry)
       .catch(error => { ringScript=undefined; throw error; });
   }
   return ringScript;
@@ -380,10 +380,10 @@ async function goTo(to) {
     gallery.setActive(true);
     if (entering) {
       const medias = gallery.medias;
-      ringStatus.hidden = medias.some(media => media.textureReady);
+      ringStatus.hidden = Boolean(medias[0]?.textureReady);
       ringStatus.textContent = '正在加载照片…';
       for (const media of medias) media.imageReady.then(() => {
-        if (token === journeyToken && media.textureReady) ringStatus.hidden = true;
+        if (token === journeyToken && media === medias[0] && media.textureReady) ringStatus.hidden = true;
       });
       Promise.all(medias.map(media => media.imageReady)).then(() => {
         if (token !== journeyToken || ringStatus.hidden) return;
