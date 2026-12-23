@@ -289,7 +289,7 @@ let ringScript, scriptAttempt=0, publicPhotos;
 function loadRingScript() {
   if (!ringScript) {
     const retry = scriptAttempt++ ? '&retry='+Date.now() : '';
-    ringScript = import('./ring/bundle.js?v=album-online3'+retry)
+    ringScript = import('./ring/bundle.js?v=album-online4'+retry)
       .catch(error => { ringScript=undefined; throw error; });
   }
   return ringScript;

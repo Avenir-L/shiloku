@@ -54,11 +54,10 @@ export default class {
       let attempt=0, finished=false
       const load = () => {
         const image = new Image()
-        image.fetchPriority = this.index < 3 ? 'high' : 'auto'
-        const timeout=setTimeout(failed, 6500)
+        image.fetchPriority = 'high'
+        const timeout=setTimeout(failed, 15000)
         function failed() {
           clearTimeout(timeout)
-          image.onload=image.onerror=null
           if (finished) return
           if (++attempt < 2) load()
           else { finished=true; resolve() }
