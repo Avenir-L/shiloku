@@ -289,7 +289,7 @@ let ringScript, scriptAttempt=0, publicPhotos;
 function loadRingScript() {
   if (!ringScript) {
     const retry = scriptAttempt++ ? '&retry='+Date.now() : '';
-    ringScript = import('./ring/bundle.js?v=larger-prints1'+retry)
+    ringScript = import('./ring/bundle.js?v=album-online3'+retry)
       .catch(error => { ringScript=undefined; throw error; });
   }
   return ringScript;
@@ -387,7 +387,15 @@ async function goTo(to) {
       });
       Promise.all(medias.map(media => media.imageReady)).then(() => {
         if (token !== journeyToken || ringStatus.hidden) return;
-        ringStatus.textContent = medias.length ? '照片暂时无法加载。' : '相册里还没有照片。';
+        if (medias.length && publicPhotos?.length) {
+          gallery.setActive(false);
+          ringHost.hidden=false;
+          ringHost.querySelector('canvas')?.remove();
+          simpleAlbum(publicPhotos);
+          ringModule=undefined;
+          gallery=undefined;
+          ringStatus.textContent='照片加载较慢，已切换到照片列表。';
+        } else ringStatus.textContent='相册里还没有照片。';
       });
     }
 

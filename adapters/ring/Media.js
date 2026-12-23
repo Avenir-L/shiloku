@@ -49,19 +49,35 @@ export default class {
       transparent: true
     })
 
-    const image = new Image()
     this.textureReady = false
-    image.fetchPriority = this.index < 3 || this.index >= this.length - 2 ? 'high' : 'low'
-
     this.imageReady = new Promise(resolve => {
-      image.onload = () => {
-        texture.image = image
-        this.textureReady = true
-        this.program.uniforms.uImageSizes.value = [image.naturalWidth, image.naturalHeight]
-        resolve()
+      let attempt=0, finished=false
+      const load = () => {
+        const image = new Image()
+        image.fetchPriority = this.index < 3 ? 'high' : 'auto'
+        const timeout=setTimeout(failed, 6500)
+        function failed() {
+          clearTimeout(timeout)
+          image.onload=image.onerror=null
+          if (finished) return
+          if (++attempt < 2) load()
+          else { finished=true; resolve() }
+        }
+        image.onerror=failed
+        image.onload=()=>{
+          clearTimeout(timeout)
+          if (finished) return
+          finished=true
+          texture.image=image
+          this.textureReady=true
+          this.program.uniforms.uImageSizes.value=[image.naturalWidth,image.naturalHeight]
+          resolve()
+        }
+        const url=new URL(this.image,location.href)
+        if (attempt) url.searchParams.set('album-retry',String(attempt))
+        image.src=url.href
       }
-      image.onerror = resolve
-      image.src = this.image
+      load()
     })
   }
 
